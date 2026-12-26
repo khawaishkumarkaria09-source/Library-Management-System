@@ -1,0 +1,423 @@
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Scanner;
+import java.util.Set;
+
+// Custom exception for library rule violations
+class LibraryException extends Exception {
+    public LibraryException(String message) {
+        super(message);
+    }
+}
+
+class Book {
+    private final String id;
+    private String title;
+    private String author;
+    private int totalCopies;
+    private int availableCopies;
+
+    public Book(String id, String title, String author, int totalCopies) {
+        if (totalCopies < 1) {
+            throw new IllegalArgumentException("Total copies must be at least 1.");
+        }
+        this.id = id;
+        this.title = title;
+        this.author = author;
+        this.totalCopies = totalCopies;
+        this.availableCopies = totalCopies;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getAuthor() {
+        return author;
+    }
+
+    public int getTotalCopies() {
+        return totalCopies;
+    }
+
+    public int getAvailableCopies() {
+        return availableCopies;
+    }
+
+    public void updateDetails(String title, String author, int newTotalCopies) throws LibraryException {
+        int borrowedCopies = totalCopies - availableCopies;
+        if (newTotalCopies < borrowedCopies) {
+            throw new LibraryException(
+                "Cannot set total copies to " + newTotalCopies + " because " + borrowedCopies + " copy/copies are currently issued."
+            );
+        }
+        this.title = title;
+        this.author = author;
+        this.totalCopies = newTotalCopies;
+        this.availableCopies = newTotalCopies - borrowedCopies;
+    }
+
+    public void issueCopy() throws LibraryException {
+        if (availableCopies <= 0) {
+            throw new LibraryException("No copies of \"" + title + "\" are currently available.");
+        }
+        availableCopies--;
+    }
+
+    public void returnCopy() throws LibraryException {
+        if (availableCopies >= totalCopies) {
+            throw new LibraryException("All copies of \"" + title + "\" are already in the library.");
+        }
+        availableCopies++;
+    }
+
+    public boolean hasIssuedCopies() {
+        return availableCopies < totalCopies;
+    }
+
+    @Override
+    public String toString() {
+        return String.format(
+            "%-8s | %-28s | %-20s | %d/%d available",
+            id, title, author, availableCopies, totalCopies
+        );
+    }
+}
+
+class Member {
+    public static final int MAX_BORROW_LIMIT = 3;
+
+    private final String id;
+    private final String name;
+    private final Set<String> borrowedBookIds = new LinkedHashSet<>();
+
+    public Member(String id, String name) {
+        this.id = id;
+        this.name = name;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public Set<String> getBorrowedBookIds() {
+        return Collections.unmodifiableSet(borrowedBookIds);
+    }
+
+    public void recordBorrow(String bookId) throws LibraryException {
+        if (borrowedBookIds.size() >= MAX_BORROW_LIMIT) {
+            throw new LibraryException("Member " + name + " has reached the borrow limit (" + MAX_BORROW_LIMIT + " books).");
+        }
+        if (!borrowedBookIds.add(bookId)) {
+            throw new LibraryException("Member " + name + " has already borrowed book ID " + bookId + ".");
+        }
+    }
+
+    public void recordReturn(String bookId) throws LibraryException {
+        if (!borrowedBookIds.remove(bookId)) {
+            throw new LibraryException("Member " + name + " does not have book ID " + bookId + " checked out.");
+        }
+    }
+
+    @Override
+    public String toString() {
+        String books = borrowedBookIds.isEmpty() ? "None" : String.join(", ", borrowedBookIds);
+        return String.format("%-8s | %-20s | Borrowed (%d/%d): %s", id, name, borrowedBookIds.size(), MAX_BORROW_LIMIT, books);
+    }
+}
+
+class LibraryService {
+    private final Map<String, Book> books = new LinkedHashMap<>();
+    private final Map<String, Member> members = new LinkedHashMap<>();
+
+    public void addBook(String id, String title, String author, int totalCopies) throws LibraryException {
+        String normalizedId = normalizeId(id);
+        if (books.containsKey(normalizedId)) {
+            throw new LibraryException("A book with ID " + normalizedId + " already exists.");
+        }
+        books.put(normalizedId, new Book(normalizedId, title.trim(), author.trim(), totalCopies));
+    }
+
+    public Book getBook(String id) throws LibraryException {
+        Book book = books.get(normalizeId(id));
+        if (book == null) {
+            throw new LibraryException("Book not found for ID: " + normalizeId(id));
+        }
+        return book;
+    }
+
+    public List<Book> searchBooks(String query) {
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        List<Book> matches = new ArrayList<>();
+        for (Book book : books.values()) {
+            if (book.getId().toLowerCase(Locale.ROOT).contains(q)
+                || book.getTitle().toLowerCase(Locale.ROOT).contains(q)
+                || book.getAuthor().toLowerCase(Locale.ROOT).contains(q)) {
+                matches.add(book);
+            }
+        }
+        return matches;
+    }
+
+    public void updateBook(String id, String newTitle, String newAuthor, int newTotalCopies) throws LibraryException {
+        Book book = getBook(id);
+        book.updateDetails(newTitle.trim(), newAuthor.trim(), newTotalCopies);
+    }
+
+    public void removeBook(String id) throws LibraryException {
+        Book book = getBook(id);
+        if (book.hasIssuedCopies()) {
+            throw new LibraryException("Cannot remove book " + book.getId() + " while copies are still borrowed.");
+        }
+        books.remove(book.getId());
+    }
+
+    public List<Book> getAllBooks() {
+        return new ArrayList<>(books.values());
+    }
+
+    public void registerMember(String id, String name) throws LibraryException {
+        String normalizedId = normalizeId(id);
+        if (members.containsKey(normalizedId)) {
+            throw new LibraryException("A member with ID " + normalizedId + " already exists.");
+        }
+        members.put(normalizedId, new Member(normalizedId, name.trim()));
+    }
+
+    public Member getMember(String id) throws LibraryException {
+        Member member = members.get(normalizeId(id));
+        if (member == null) {
+            throw new LibraryException("Member not found for ID: " + normalizeId(id));
+        }
+        return member;
+    }
+
+    public List<Member> getAllMembers() {
+        return new ArrayList<>(members.values());
+    }
+
+    public void issueBook(String bookId, String memberId) throws LibraryException {
+        Book book = getBook(bookId);
+        Member member = getMember(memberId);
+
+        // Validate both rules before mutating state
+        if (book.getAvailableCopies() <= 0) {
+            throw new LibraryException("No copies of \"" + book.getTitle() + "\" are available.");
+        }
+        member.recordBorrow(book.getId());
+        try {
+            book.issueCopy();
+        } catch (LibraryException ex) {
+            member.recordReturn(book.getId());
+            throw ex;
+        }
+    }
+
+    public void returnBook(String bookId, String memberId) throws LibraryException {
+        Book book = getBook(bookId);
+        Member member = getMember(memberId);
+
+        member.recordReturn(book.getId());
+        try {
+            book.returnCopy();
+        } catch (LibraryException ex) {
+            member.recordBorrow(book.getId());
+            throw ex;
+        }
+    }
+
+    private String normalizeId(String id) throws LibraryException {
+        if (id == null || id.trim().isEmpty()) {
+            throw new LibraryException("ID cannot be empty.");
+        }
+        return id.trim().toUpperCase(Locale.ROOT);
+    }
+}
+
+public class LibraryManagementSystem {
+    private static final Scanner scanner = new Scanner(System.in);
+
+    public static void main(String[] args) {
+        LibraryService library = new LibraryService();
+        seedSampleData(library);
+
+        boolean running = true;
+        while (running) {
+            printMenu();
+            int choice = readInt("Enter choice: ");
+
+            try {
+                switch (choice) {
+                    case 1 -> handleAddBook(library);
+                    case 2 -> handleSearchBooks(library);
+                    case 3 -> handleUpdateBook(library);
+                    case 4 -> handleRemoveBook(library);
+                    case 5 -> printBooks(library.getAllBooks());
+                    case 6 -> handleRegisterMember(library);
+                    case 7 -> printMembers(library.getAllMembers());
+                    case 8 -> handleIssueBook(library);
+                    case 9 -> handleReturnBook(library);
+                    case 0 -> {
+                        running = false;
+                        System.out.println("Exiting Library Management System.");
+                    }
+                    default -> System.out.println("Invalid option. Choose between 0 and 9.");
+                }
+            } catch (LibraryException | IllegalArgumentException ex) {
+                System.out.println("Error: " + ex.getMessage());
+            }
+        }
+    }
+
+    private static void seedSampleData(LibraryService library) {
+        try {
+            library.addBook("B101", "Clean Code", "Robert C. Martin", 3);
+            library.addBook("B102", "Effective Java", "Joshua Bloch", 2);
+            library.addBook("B103", "Operating System Concepts", "Silberschatz", 4);
+            library.registerMember("M01", "Aarav Sharma");
+            library.registerMember("M02", "Priya Nair");
+        } catch (LibraryException ignored) {
+            // Seed data is static and unique
+        }
+    }
+
+    private static void printMenu() {
+        System.out.println("\n=== Library Management System ===");
+        System.out.println("1. Add Book");
+        System.out.println("2. Search Books");
+        System.out.println("3. Update Book");
+        System.out.println("4. Remove Book");
+        System.out.println("5. List All Books");
+        System.out.println("6. Register Member");
+        System.out.println("7. List All Members");
+        System.out.println("8. Issue Book");
+        System.out.println("9. Return Book");
+        System.out.println("0. Exit");
+    }
+
+    private static void handleAddBook(LibraryService library) throws LibraryException {
+        String id = readNonEmpty("Book ID: ");
+        String title = readNonEmpty("Title: ");
+        String author = readNonEmpty("Author: ");
+        int copies = readPositiveInt("Total copies: ");
+        library.addBook(id, title, author, copies);
+        System.out.println("Book added.");
+    }
+
+    private static void handleSearchBooks(LibraryService library) {
+        String query = readNonEmpty("Search by ID, title, or author: ");
+        List<Book> results = library.searchBooks(query);
+        if (results.isEmpty()) {
+            System.out.println("No matching books found.");
+        } else {
+            printBooks(results);
+        }
+    }
+
+    private static void handleUpdateBook(LibraryService library) throws LibraryException {
+        String id = readNonEmpty("Book ID to update: ");
+        Book existing = library.getBook(id);
+        String title = readNonEmpty("New title [" + existing.getTitle() + "]: ");
+        String author = readNonEmpty("New author [" + existing.getAuthor() + "]: ");
+        int copies = readPositiveInt("New total copies [" + existing.getTotalCopies() + "]: ");
+        library.updateBook(id, title, author, copies);
+        System.out.println("Book updated.");
+    }
+
+    private static void handleRemoveBook(LibraryService library) throws LibraryException {
+        String id = readNonEmpty("Book ID to remove: ");
+        library.removeBook(id);
+        System.out.println("Book removed.");
+    }
+
+    private static void handleRegisterMember(LibraryService library) throws LibraryException {
+        String id = readNonEmpty("Member ID: ");
+        String name = readNonEmpty("Member name: ");
+        library.registerMember(id, name);
+        System.out.println("Member registered.");
+    }
+
+    private static void handleIssueBook(LibraryService library) throws LibraryException {
+        String bookId = readNonEmpty("Book ID: ");
+        String memberId = readNonEmpty("Member ID: ");
+        library.issueBook(bookId, memberId);
+        System.out.println("Book issued.");
+    }
+
+    private static void handleReturnBook(LibraryService library) throws LibraryException {
+        String bookId = readNonEmpty("Book ID: ");
+        String memberId = readNonEmpty("Member ID: ");
+        library.returnBook(bookId, memberId);
+        System.out.println("Book returned.");
+    }
+
+    private static void printBooks(List<Book> books) {
+        if (books.isEmpty()) {
+            System.out.println("No books in catalog.");
+            return;
+        }
+        System.out.println("ID       | Title                        | Author               | Availability");
+        System.out.println("---------+------------------------------+----------------------+-------------------");
+        for (Book book : books) {
+            System.out.println(book);
+        }
+    }
+
+    private static void printMembers(List<Member> members) {
+        if (members.isEmpty()) {
+            System.out.println("No registered members.");
+            return;
+        }
+        System.out.println("ID       | Name                 | Borrowed Books");
+        System.out.println("---------+----------------------+------------------------------------");
+        for (Member member : members) {
+            System.out.println(member);
+        }
+    }
+
+    private static String readNonEmpty(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String input = scanner.nextLine();
+            if (input != null && !input.trim().isEmpty()) {
+                return input.trim();
+            }
+            System.out.println("Input cannot be blank.");
+        }
+    }
+
+    private static int readInt(String prompt) {
+        while (true) {
+            System.out.print(prompt);
+            String line = scanner.nextLine().trim();
+            try {
+                return Integer.parseInt(line);
+            } catch (NumberFormatException ex) {
+                System.out.println("Please enter a valid integer.");
+            }
+        }
+    }
+
+    private static int readPositiveInt(String prompt) {
+        while (true) {
+            int value = readInt(prompt);
+            if (value > 0) {
+                return value;
+            }
+            System.out.println("Value must be greater than 0.");
+        }
+    }
+}
