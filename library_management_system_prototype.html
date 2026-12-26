@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Library Management System — Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <!-- Top Header -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 font-bold text-sm">LMS</span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Library Management System</h1>
+        </div>
+        <p class="text-xs text-slate-400 mt-0.5">4th Sem OOP Prototype • Mirrors <code class="text-indigo-300">LibraryService</code> rules (Max 3 borrows/member, atomic issue/return)</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnResetSeed" type="button" class="px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Reset Seed Data
+        </button>
+        <button id="btnOpenIssue" type="button" class="px-3 py-2 text-xs font-medium rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition">
+          Issue / Return Book
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
+    <!-- Toast / Alert Banner -->
+    <div id="statusBanner" class="hidden rounded-xl border px-4 py-3 text-sm flex items-start justify-between gap-3" role="alert">
+      <span id="statusMessage" class="font-medium"></span>
+      <button id="btnDismissBanner" type="button" class="text-xs opacity-75 hover:opacity-100">Dismiss</button>
+    </div>
+
+    <!-- KPI Summary Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <p class="text-xs text-slate-400">Catalog Titles</p>
+        <p id="kpiTitles" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <p class="text-xs text-slate-400">Available / Total Copies</p>
+        <p id="kpiCopies" class="text-2xl font-bold text-emerald-400 mt-1">0 / 0</p>
+      </div>
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <p class="text-xs text-slate-400">Registered Members</p>
+        <p id="kpiMembers" class="text-2xl font-bold text-indigo-400 mt-1">0</p>
+      </div>
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <p class="text-xs text-slate-400">Active Loans</p>
+        <p id="kpiLoans" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <div class="flex gap-2 border-b border-slate-800 pb-3 overflow-x-auto">
+      <button data-tab="catalog" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white whitespace-nowrap">Catalog & Books</button>
+      <button data-tab="members" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800 whitespace-nowrap">Members</button>
+      <button data-tab="circulation" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800 whitespace-nowrap">Issue & Return</button>
+      <button data-tab="console" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800 whitespace-nowrap">Activity Log</button>
+    </div>
+
+    <!-- TAB 1: CATALOG -->
+    <section id="tab-catalog" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Add / Edit Book Form -->
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 h-fit">
+          <h2 id="bookFormTitle" class="text-base font-semibold text-white mb-4">Add New Book</h2>
+          <form id="bookForm" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="bookId">Book ID</label>
+              <input id="bookId" type="text" required placeholder="e.g. B104" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="bookTitle">Title</label>
+              <input id="bookTitle" type="text" required placeholder="e.g. Design Patterns" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="bookAuthor">Author</label>
+              <input id="bookAuthor" type="text" required placeholder="e.g. Gamma et al." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="bookCopies">Total Copies</label>
+              <input id="bookCopies" type="number" min="1" required value="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div class="flex gap-2 pt-2">
+              <button type="submit" id="bookSubmitBtn" class="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white transition">
+                Add Book
+              </button>
+              <button type="button" id="bookCancelEditBtn" class="hidden rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2.5 text-sm text-slate-300">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Book Table -->
+        <div class="lg:col-span-2 rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 class="text-base font-semibold text-white">Books Catalog</h2>
+            <input id="searchInput" type="search" placeholder="Search by ID, title, or author..." class="w-full sm:w-72 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                  <th class="py-2.5 pr-3">ID</th>
+                  <th class="py-2.5 px-3">Title</th>
+                  <th class="py-2.5 px-3">Author</th>
+                  <th class="py-2.5 px-3">Availability</th>
+                  <th class="py-2.5 pl-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="booksTableBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MEMBERS -->
+    <section id="tab-members" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 h-fit">
+          <h2 class="text-base font-semibold text-white mb-4">Register Member</h2>
+          <form id="memberForm" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="memberId">Member ID</label>
+              <input id="memberId" type="text" required placeholder="e.g. M03" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="memberName">Full Name</label>
+              <input id="memberName" type="text" required placeholder="e.g. Rohan Das" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-medium text-white transition">
+              Register Member
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-2 rounded-2xl bg-slate-900 border border-slate-800 p-5">
+          <h2 class="text-base font-semibold text-white mb-4">Registered Members (Limit: 3 books)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                  <th class="py-2.5 pr-3">ID</th>
+                  <th class="py-2.5 px-3">Name</th>
+                  <th class="py-2.5 px-3">Quota</th>
+                  <th class="py-2.5 pl-3">Borrowed Books</th>
+                </tr>
+              </thead>
+              <tbody id="membersTableBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CIRCULATION -->
+    <section id="tab-circulation" class="tab-panel hidden">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+          <h2 class="text-base font-semibold text-emerald-400 mb-1">Issue Book</h2>
+          <p class="text-xs text-slate-400 mb-4">Checks availability, duplicate borrow, and max limit (3).</p>
+          <form id="issueForm" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="issueBookSelect">Book</label>
+              <select id="issueBookSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="issueMemberSelect">Member</label>
+              <select id="issueMemberSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></select>
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white transition">
+              Issue Copy
+            </button>
+          </form>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+          <h2 class="text-base font-semibold text-amber-400 mb-1">Return Book</h2>
+          <p class="text-xs text-slate-400 mb-4">Verifies active loan and restores available copy count.</p>
+          <form id="returnForm" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="returnBookSelect">Book</label>
+              <select id="returnBookSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1" for="returnMemberSelect">Member</label>
+              <select id="returnMemberSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></select>
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2.5 text-sm font-medium text-white transition">
+              Return Copy
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ACTIVITY LOG -->
+    <section id="tab-console" class="tab-panel hidden">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-semibold text-white">System Console & Activity Log</h2>
+          <button id="btnClearLog" type="button" class="text-xs text-slate-400 hover:text-white">Clear Log</button>
+        </div>
+        <div id="activityLog" class="font-mono text-xs bg-slate-950 border border-slate-800 rounded-xl p-4 h-72 overflow-y-auto space-y-1.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * Client-side mirror of the Java LibraryException & LibraryService domain logic.
+     */
+    class LibraryException extends Error {
+      constructor(message) {
+        super(message);
+        this.name = 'LibraryException';
+      }
+    }
+
+    const MAX_BORROW_LIMIT = 3;
+
+    class LibraryService {
+      constructor() {
+        this.books = new Map();
+        this.members = new Map();
+        this.logs = [];
+      }
+
+      normalizeId(id) {
+        if (!id || !id.trim()) {
+          throw new LibraryException('ID cannot be empty.');
+        }
+        return id.trim().toUpperCase();
+      }
+
+      log(type, message) {
+        const ts = new Date().toLocaleTimeString();
+        this.logs.unshift({ ts, type, message });
+      }
+
+      addBook(id, title, author, totalCopies) {
+        const normId = this.normalizeId(id);
+        if (this.books.has(normId)) {
+          throw new LibraryException(`A book with ID ${normId} already exists.`);
+        }
+        const copies = Number(totalCopies);
+        if (!Number.isInteger(copies) || copies < 1) {
+          throw new LibraryException('Total copies must be at least 1.');
+        }
+        const cleanTitle = title.trim();
+        const cleanAuthor = author.trim();
+        if (!cleanTitle || !cleanAuthor) {
+          throw new LibraryException('Title and author cannot be blank.');
+        }
+        this.books.set(normId, {
+          id: normId,
+          title: cleanTitle,
+          author: cleanAuthor,
+          totalCopies: copies,
+          availableCopies: copies
+        });
+        this.log('INFO', `Added book ${normId} ("${cleanTitle}") with ${copies} copy/copies.`);
+      }
+
+      updateBook(id, newTitle, newAuthor, newTotalCopies) {
+        const normId = this.normalizeId(id);
+        const book = this.books.get(normId);
+        if (!book) throw new LibraryException(`Book not found for ID: ${normId}`);
+
+        const copies = Number(newTotalCopies);
+        if (!Number.isInteger(copies) || copies < 1) {
+          throw new LibraryException('Total copies must be at least 1.');
+        }
+        const borrowedCopies = book.totalCopies - book.availableCopies;
+        if (copies < borrowedCopies) {
+          throw new LibraryException(
+            `Cannot set total copies to ${copies} because ${borrowedCopies} copy/copies are currently issued.`
+          );
+        }
+        book.title = newTitle.trim();
+        book.author = newAuthor.trim();
+        book.totalCopies = copies;
+        book.availableCopies = copies - borrowedCopies;
+        this.log('INFO', `Updated book ${normId} ("${book.title}", total=${copies}).`);
+      }
+
+      removeBook(id) {
+        const normId = this.normalizeId(id);
+        const book = this.books.get(normId);
+        if (!book) throw new LibraryException(`Book not found for ID: ${normId}`);
+        if (book.availableCopies < book.totalCopies) {
+          throw new LibraryException(`Cannot remove book ${normId} while copies are still borrowed.`);
+        }
+        this.books.delete(normId);
+        this.log('WARN', `Removed book ${normId} from catalog.`);
+      }
+
+      searchBooks(query) {
+        const q = (query || '').trim().toLowerCase();
+        const all = Array.from(this.books.values());
+        if (!q) return all;
+        return all.filter(
+          (b) =>
+            b.id.toLowerCase().includes(q) ||
+            b.title.toLowerCase().includes(q) ||
+            b.author.toLowerCase().includes(q)
+        );
+      }
+
+      registerMember(id, name) {
+        const normId = this.normalizeId(id);
+        if (this.members.has(normId)) {
+          throw new LibraryException(`A member with ID ${normId} already exists.`);
+        }
+        const cleanName = name.trim();
+        if (!cleanName) throw new LibraryException('Member name cannot be blank.');
+        this.members.set(normId, {
+          id: normId,
+          name: cleanName,
+          borrowedBookIds: new Set()
+        });
+        this.log('INFO', `Registered member ${normId} (${cleanName}).`);
+      }
+
+      issueBook(bookId, memberId) {
+        const normBookId = this.normalizeId(bookId);
+        const normMemberId = this.normalizeId(memberId);
+        const book = this.books.get(normBookId);
+        if (!book) throw new LibraryException(`Book not found for ID: ${normBookId}`);
+        const member = this.members.get(normMemberId);
+        if (!member) throw new LibraryException(`Member not found for ID: ${normMemberId}`);
+
+        if (book.availableCopies <= 0) {
+          throw new LibraryException(`No copies of "${book.title}" are available.`);
+        }
+        if (member.borrowedBookIds.size >= MAX_BORROW_LIMIT) {
+          throw new LibraryException(`Member ${member.name} has reached the borrow limit (${MAX_BORROW_LIMIT} books).`);
+        }
+        if (member.borrowedBookIds.has(normBookId)) {
+          throw new LibraryException(`Member ${member.name} has already borrowed book ID ${normBookId}.`);
+        }
+
+        member.borrowedBookIds.add(normBookId);
+        book.availableCopies -= 1;
+        this.log('SUCCESS', `Issued ${normBookId} to ${member.name} (${normMemberId}).`);
+      }
+
+      returnBook(bookId, memberId) {
+        const normBookId = this.normalizeId(bookId);
+        const normMemberId = this.normalizeId(memberId);
+        const book = this.books.get(normBookId);
+        if (!book) throw new LibraryException(`Book not found for ID: ${normBookId}`);
+        const member = this.members.get(normMemberId);
+        if (!member) throw new LibraryException(`Member not found for ID: ${normMemberId}`);
+
+        if (!member.borrowedBookIds.has(normBookId)) {
+          throw new LibraryException(`Member ${member.name} does not have book ID ${normBookId} checked out.`);
+        }
+        if (book.availableCopies >= book.totalCopies) {
+          throw new LibraryException(`All copies of "${book.title}" are already in the library.`);
+        }
+
+        member.borrowedBookIds.delete(normBookId);
+        book.availableCopies += 1;
+        this.log('SUCCESS', `Returned ${normBookId} from ${member.name} (${normMemberId}).`);
+      }
+    }
+
+    const library = new LibraryService();
+    let editingBookId = null;
+
+    function seedData() {
+      library.books.clear();
+      library.members.clear();
+      library.logs = [];
+      library.addBook('B101', 'Clean Code', 'Robert C. Martin', 3);
+      library.addBook('B102', 'Effective Java', 'Joshua Bloch', 2);
+      library.addBook('B103', 'Operating System Concepts', 'Silberschatz', 4);
+      library.registerMember('M01', 'Aarav Sharma');
+      library.registerMember('M02', 'Priya Nair');
+      library.log('INFO', 'Seed data initialized.');
+    }
+
+    function showBanner(message, type = 'info') {
+      const banner = document.getElementById('statusBanner');
+      const msg = document.getElementById('statusMessage');
+      banner.className = 'rounded-xl border px-4 py-3 text-sm flex items-start justify-between gap-3';
+      if (type === 'error') {
+        banner.classList.add('bg-rose-950/80', 'border-rose-700', 'text-rose-200');
+      } else if (type === 'success') {
+        banner.classList.add('bg-emerald-950/80', 'border-emerald-700', 'text-emerald-200');
+      } else {
+        banner.classList.add('bg-indigo-950/80', 'border-indigo-700', 'text-indigo-200');
+      }
+      msg.textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white whitespace-nowrap'
+          : 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-900 text-slate-300 hover:bg-slate-800 whitespace-nowrap';
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function render() {
+      const books = library.searchBooks(document.getElementById('searchInput').value);
+      const allBooks = Array.from(library.books.values());
+      const members = Array.from(library.members.values());
+
+      // KPIs
+      const totalCopies = allBooks.reduce((acc, b) => acc + b.totalCopies, 0);
+      const availCopies = allBooks.reduce((acc, b) => acc + b.availableCopies, 0);
+      const activeLoans = members.reduce((acc, m) => acc + m.borrowedBookIds.size, 0);
+
+      document.getElementById('kpiTitles').textContent = allBooks.length;
+      document.getElementById('kpiCopies').textContent = `${availCopies} / ${totalCopies}`;
+      document.getElementById('kpiMembers').textContent = members.length;
+      document.getElementById('kpiLoans').textContent = activeLoans;
+
+      // Books Table
+      const booksBody = document.getElementById('booksTableBody');
+      if (books.length === 0) {
+        booksBody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500">No matching books found.</td></tr>';
+      } else {
+        booksBody.innerHTML = books
+          .map((b) => {
+            const badgeColor =
+              b.availableCopies === 0
+                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+            return `
+              <tr>
+                <td class="py-3 pr-3 font-mono text-xs text-indigo-300">${escapeHtml(b.id)}</td>
+                <td class="py-3 px-3 font-medium text-white">${escapeHtml(b.title)}</td>
+                <td class="py-3 px-3 text-slate-300">${escapeHtml(b.author)}</td>
+                <td class="py-3 px-3">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs border ${badgeColor}">
+                    ${b.availableCopies}/${b.totalCopies} available
+                  </span>
+                </td>
+                <td class="py-3 pl-3 text-right space-x-2 whitespace-nowrap">
+                  <button type="button" onclick="startEditBook('${escapeHtml(b.id)}')" class="text-xs text-indigo-400 hover:text-indigo-300">Edit</button>
+                  <button type="button" onclick="deleteBook('${escapeHtml(b.id)}')" class="text-xs text-rose-400 hover:text-rose-300">Remove</button>
+                </td>
+              </tr>`;
+          })
+          .join('');
+      }
+
+      // Members Table
+      const membersBody = document.getElementById('membersTableBody');
+      if (members.length === 0) {
+        membersBody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-500">No registered members.</td></tr>';
+      } else {
+        membersBody.innerHTML = members
+          .map((m) => {
+            const list = Array.from(m.borrowedBookIds);
+            return `
+              <tr>
+                <td class="py-3 pr-3 font-mono text-xs text-indigo-300">${escapeHtml(m.id)}</td>
+                <td class="py-3 px-3 font-medium text-white">${escapeHtml(m.name)}</td>
+                <td class="py-3 px-3 text-slate-300">${list.length}/${MAX_BORROW_LIMIT}</td>
+                <td class="py-3 pl-3 text-slate-300">${list.length ? list.map((id) => `<span class="inline-block mr-1 px-2 py-0.5 rounded bg-slate-800 font-mono text-xs">${escapeHtml(id)}</span>`).join('') : '<span class="text-slate-500">None</span>'}</td>
+              </tr>`;
+          })
+          .join('');
+      }
+
+      // Selects for Issue / Return
+      const bookOptions = allBooks
+        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.id)} — ${escapeHtml(b.title)} (${b.availableCopies}/${b.totalCopies})</option>`)
+        .join('');
+      const memberOptions = members
+        .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)} — ${escapeHtml(m.name)} (${m.borrowedBookIds.size}/${MAX_BORROW_LIMIT})</option>`)
+        .join('');
+
+      document.getElementById('issueBookSelect').innerHTML = bookOptions || '<option value="">No books</option>';
+      document.getElementById('returnBookSelect').innerHTML = bookOptions || '<option value="">No books</option>';
+      document.getElementById('issueMemberSelect').innerHTML = memberOptions || '<option value="">No members</option>';
+      document.getElementById('returnMemberSelect').innerHTML = memberOptions || '<option value="">No members</option>';
+
+      // Logs
+      const logEl = document.getElementById('activityLog');
+      logEl.innerHTML = library.logs
+        .map((entry) => {
+          const color =
+            entry.type === 'ERROR'
+              ? 'text-rose-400'
+              : entry.type === 'SUCCESS'
+              ? 'text-emerald-400'
+              : entry.type === 'WARN'
+              ? 'text-amber-400'
+              : 'text-slate-300';
+          return `<div class="${color}"><span class="text-slate-500">[${entry.ts}]</span> <strong>${entry.type}</strong> ${escapeHtml(entry.message)}</div>`;
+        })
+        .join('');
+    }
+
+    function startEditBook(id) {
+      const book = library.books.get(id);
+      if (!book) return;
+      editingBookId = id;
+      document.getElementById('bookFormTitle').textContent = `Edit Book (${id})`;
+      document.getElementById('bookId').value = book.id;
+      document.getElementById('bookId').disabled = true;
+      document.getElementById('bookTitle').value = book.title;
+      document.getElementById('bookAuthor').value = book.author;
+      document.getElementById('bookCopies').value = book.totalCopies;
+      document.getElementById('bookSubmitBtn').textContent = 'Save Changes';
+      document.getElementById('bookCancelEditBtn').classList.remove('hidden');
+      switchTab('catalog');
+    }
+
+    function resetBookForm() {
+      editingBookId = null;
+      document.getElementById('bookFormTitle').textContent = 'Add New Book';
+      document.getElementById('bookId').disabled = false;
+      document.getElementById('bookForm').reset();
+      document.getElementById('bookCopies').value = 1;
+      document.getElementById('bookSubmitBtn').textContent = 'Add Book';
+      document.getElementById('bookCancelEditBtn').classList.add('hidden');
+    }
+
+    function deleteBook(id) {
+      try {
+        library.removeBook(id);
+        showBanner(`Removed book ${id}.`, 'info');
+        render();
+      } catch (err) {
+        library.log('ERROR', err.message);
+        showBanner(err.message, 'error');
+        render();
+      }
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById('btnOpenIssue').addEventListener('click', () => switchTab('circulation'));
+    document.getElementById('btnDismissBanner').addEventListener('click', () => {
+      document.getElementById('statusBanner').classList.add('hidden');
+    });
+    document.getElementById('searchInput').addEventListener('input', render);
+
+    document.getElementById('bookCancelEditBtn').addEventListener('click', resetBookForm);
+    document.getElementById('bookForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('bookId').value;
+        const title = document.getElementById('bookTitle').value;
+        const author = document.getElementById('bookAuthor').value;
+        const copies = document.getElementById('bookCopies').value;
+
+        if (editingBookId) {
+          library.updateBook(editingBookId, title, author, copies);
+          showBanner(`Updated book ${editingBookId}.`, 'success');
+          resetBookForm();
+        } else {
+          library.addBook(id, title, author, copies);
+          showBanner(`Added book ${id.trim().toUpperCase()}.`, 'success');
+          resetBookForm();
+        }
+        render();
+      } catch (err) {
+        library.log('ERROR', err.message);
+        showBanner(err.message, 'error');
+        render();
+      }
+    });
+
+    document.getElementById('memberForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('memberId').value;
+        const name = document.getElementById('memberName').value;
+        library.registerMember(id, name);
+        showBanner(`Registered member ${id.trim().toUpperCase()}.`, 'success');
+        e.target.reset();
+        render();
+      } catch (err) {
+        library.log('ERROR', err.message);
+        showBanner(err.message, 'error');
+        render();
+      }
+    });
+
+    document.getElementById('issueForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const bookId = document.getElementById('issueBookSelect').value;
+        const memberId = document.getElementById('issueMemberSelect').value;
+        library.issueBook(bookId, memberId);
+        showBanner(`Issued ${bookId} to ${memberId}.`, 'success');
+        render();
+      } catch (err) {
+        library.log('ERROR', err.message);
+        showBanner(err.message, 'error');
+        render();
+      }
+    });
+
+    document.getElementById('returnForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const bookId = document.getElementById('returnBookSelect').value;
+        const memberId = document.getElementById('returnMemberSelect').value;
+        library.returnBook(bookId, memberId);
+        showBanner(`Returned ${bookId} from ${memberId}.`, 'success');
+        render();
+      } catch (err) {
+        library.log('ERROR', err.message);
+        showBanner(err.message, 'error');
+        render();
+      }
+    });
+
+    document.getElementById('btnResetSeed').addEventListener('click', () => {
+      seedData();
+      resetBookForm();
+      showBanner('Seed data restored.', 'info');
+      render();
+    });
+
+    document.getElementById('btnClearLog').addEventListener('click', () => {
+      library.logs = [];
+      render();
+    });
+
+    // Boot
+    seedData();
+    render();
+  </script>
+</body>
+</html>
